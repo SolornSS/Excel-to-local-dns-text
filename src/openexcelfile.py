@@ -31,7 +31,7 @@ def open_excel_process(src_excel: str) -> ProcessedData:
         return {}
 
     # Define which columns map to which parts of the new structure
-    # WARNING: These are assumed to be the first three columns.
+    # WARNING: These are assumed to be the first two columns.
     COL_IP = 1
     COL_HOST = 2
 
@@ -39,18 +39,24 @@ def open_excel_process(src_excel: str) -> ProcessedData:
     processed_data: ProcessedData = {}
 
     # Iterate through rows, starting at the second row (index 2)
-    for row_index in range(0, sheet.max_row + 1):
-        #Extract raw values based on defined column indices
+    for row_index in range(1, sheet.max_row + 1):
+        # 1. Extract raw values based on defined column indices
         try:
             # Get the cell value for the current row and target columns
-            if sheet.cell(row=row_index, column=0).value.startswith("VLAN"):
+            if sheet.cell(row=row_index, column=1).value == None:
+                continue
+            elif sheet.cell(row=row_index, column=1).value.startswith("VLAN"):
                 vlan_cell = sheet.cell(row=row_index, column=1).value
-            ref_cell = sheet.cell(row=row_index, column=COL_IP).value
-            value_cell = sheet.cell(row=row_index, column=COL_HOST).value
+                #print (sheet.cell(row=row_index, column=1).value)
+                continue
+            else:
+                ref_cell = sheet.cell(row=row_index, column=COL_IP).value
+                value_cell = sheet.cell(row=row_index, column=COL_HOST).value
+                #print (sheet.cell(row=row_index, column=1).value,sheet.cell(row=row_index, column=2).value)
         except Exception as e:
             print(f"Skipping row {row_index} due to cell reading error: {e}")
             continue
-
+        
         # 2. Clean and validate values
         vlan_key = str(vlan_cell).strip() if vlan_cell else None
         ref_key = str(ref_cell).strip() if ref_cell else None
@@ -66,10 +72,10 @@ def open_excel_process(src_excel: str) -> ProcessedData:
         if vlan_key not in processed_data:
             processed_data[vlan_key] = {}
 
-        # Add the new mapping: {IP/Reference: Value} to the correct VLAN group
-        # Note: If the same {VLAN, IP/Reference} pair appears multiple times, 
+        # Add the new mapping: {IP: Host} to the correct VLAN group
+        # Note: If the same {VLAN, IP/Host} pair appears multiple times, 
         # this last one encountered will overwrite the previous one.
         processed_data[vlan_key][ref_key] = data_value
 
-    print(processed_data)
-    #return processed_data
+    #print(processed_data)
+    return processed_data
