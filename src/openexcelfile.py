@@ -1,81 +1,109 @@
-import pandas as pd
 import openpyxl
-from typing import Dict
+import ipaddress
+import logging
+import re
+from pathlib import Path
+from typing import Dict, Optional
 
-# Updated type hint to reflect the new structure
-# Dict[VLAN_Value, Dict[IP_Value, Hostname_Value]]
+
 ProcessedData = Dict[str, Dict[str, str]]
 
-def open_excel_pandas(src_excel: str) -> None:
-    df = pd.read_excel(src_excel)
-    print(df)
+COL_IP = 1
+COL_HOST = 2
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(levelname)s: %(message)s"
+)
+
 
 def open_excel_process(src_excel: str) -> ProcessedData:
-    """
-    Loads an Excel workbook and converts data into a nested dictionary structure:
-    {VLAN: {IP: Hostname}}.
 
-    Assumes data is structured row-by-row, where:
-    - Column 1 = IP
-    - Column 2 = Hostname
-    - Data starts from Row 2.
-    """
-    try:
-        df = openpyxl.load_workbook(src_excel)
-        sheet = df.active
-    except FileNotFoundError:
-        print(f"Error: The file '{src_excel}' was not found.")
-        return {}
-    except Exception as e:
-        print(f"An error occurred while loading the workbook: {e}")
-        return {}
-
-    # Define which columns map to which parts of the new structure
-    # WARNING: These are assumed to be the first two columns.
-    COL_IP = 1
-    COL_HOST = 2
-
-    # Initialize the final dictionary structure
     processed_data: ProcessedData = {}
+    current_vlan: Optional[str] = None
 
-    # Iterate through rows, starting at the second row (index 2)
-    for row_index in range(1, sheet.max_row + 1):
-        # 1. Extract raw values based on defined column indices
-        try:
-            # Get the cell value for the current row and target columns
-            if sheet.cell(row=row_index, column=1).value == None:
+    workbook = openpyxl.load_workbook(
+        src_excel,
+        read_only=True,
+        data_only=True
+    )
+
+    try:
+        sheet = workbook.active
+
+        for row_index, row in enumerate(
+            sheet.iter_rows(
+                min_row=1,
+                min_col=COL_IP,
+                max_col=COL_HOST,
+                values_only=True
+            ),
+            start=1
+        ):
+
+            ref_cell, host_cell = row
+
+            if ref_cell is None:
                 continue
-            elif sheet.cell(row=row_index, column=1).value.startswith("VLAN"):
-                vlan_cell = sheet.cell(row=row_index, column=1).value
-                #print (sheet.cell(row=row_index, column=1).value)
+
+            ref_value = str(ref_cell).strip()
+
+            if not ref_value:
                 continue
-            else:
-                ref_cell = sheet.cell(row=row_index, column=COL_IP).value
-                value_cell = sheet.cell(row=row_index, column=COL_HOST).value
-                #print (sheet.cell(row=row_index, column=1).value,sheet.cell(row=row_index, column=2).value)
-        except Exception as e:
-            print(f"Skipping row {row_index} due to cell reading error: {e}")
-            continue
-        
-        # 2. Clean and validate values
-        vlan_key = str(vlan_cell).strip() if vlan_cell else None
-        ref_key = str(ref_cell).strip() if ref_cell else None
-        data_value = str(value_cell).strip() if value_cell else ""
 
-        # 3. Validation and Building the structure
-        # Only process rows where all necessary keys are present
-        if not vlan_key or not ref_key:
-            print(f"Skipping row {row_index}: Missing VLAN or Reference key.")
-            continue
+            # Identify VLAN headers
+            if ref_value.upper().startswith("VLAN"):
+                current_vlan = ref_value
+                processed_data.setdefault(current_vlan, {})
+                continue
 
-        # Check if the top-level VLAN key exists; if not, initialize it.
-        if vlan_key not in processed_data:
-            processed_data[vlan_key] = {}
+            if current_vlan is None:
+                logging.warning(
+                    "Row %d skipped: No VLAN defined",
+                    row_index
+                )
+                continue
 
-        # Add the new mapping: {IP: Host} to the correct VLAN group
-        # Note: If the same {VLAN, IP/Host} pair appears multiple times, 
-        # this last one encountered will overwrite the previous one.
-        processed_data[vlan_key][ref_key] = data_value
+            # Validate IP address
+            try:
+                ipaddress.ip_address(ref_value)
+            except ValueError:
+                logging.warning(
+                    "Row %d skipped: Invalid IP %s",
+                    row_index,
+                    ref_value
+                )
+                continue
 
-    #print(processed_data)
-    return processed_data
+            # Validate hostname
+            hostname = (
+                str(host_cell).strip().lower()
+                if host_cell is not None
+                else ""
+            )
+
+            if not hostname or not re.fullmatch(
+                r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?",
+                hostname
+            ):
+                logging.warning(
+                    "Row %d skipped: Invalid hostname",
+                    row_index
+                )
+                continue
+
+            # Detect duplicate IP
+            if ref_value in processed_data[current_vlan]:
+                logging.warning(
+                    "Duplicate IP %s in %s",
+                    ref_value,
+                    current_vlan
+                )
+
+            processed_data[current_vlan][ref_value] = hostname
+
+    finally:
+        workbook.close()
+
+    print(processed_data)
+    #return processed_data
