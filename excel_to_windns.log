@@ -1,0 +1,6 @@
+2026-12-15 17:44:22 - INFO - =========================================
+2026-12-15 17:44:22 - INFO - Program started successfully.
+2026-12-15 17:44:22 - INFO - VLANs processed: 2
+2026-12-15 17:44:22 - INFO - Devices processed: 4
+2026-12-15 17:44:22 - WARNING - Duplicate hostname skipped: pc
+2026-12-15 17:44:22 - INFO - HOSTS file generated: ./host_output.txt

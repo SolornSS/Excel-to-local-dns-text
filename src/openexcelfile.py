@@ -2,9 +2,8 @@ import openpyxl
 import ipaddress
 import logging
 import re
-from pathlib import Path
-from typing import Dict, Optional
 
+from typing import Dict, Optional
 
 ProcessedData = Dict[str, Dict[str, str]]
 
@@ -15,7 +14,6 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(levelname)s: %(message)s"
 )
-
 
 def open_excel_process(src_excel: str) -> ProcessedData:
 
@@ -105,5 +103,4 @@ def open_excel_process(src_excel: str) -> ProcessedData:
     finally:
         workbook.close()
 
-    print(processed_data)
-    #return processed_data
+    return processed_data
